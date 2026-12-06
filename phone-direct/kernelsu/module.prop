@@ -1,0 +1,6 @@
+id=disc-direct
+name=DISC Direct Audio Helper
+version=v0.6.13
+versionCode=73
+author=DISC Direct Development
+description=Root helper for the DISC Direct app. No boot audio playback, no default-route changes, and no automatic P2P group creation.

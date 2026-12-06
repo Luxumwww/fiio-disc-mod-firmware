@@ -11,7 +11,7 @@ static void network_info_poll(unsigned t){
  }
  show(net_audio_info,net_info_enabled&&!xy_progress);if(!net_info_enabled||t-net_info_checked<500)return;net_info_checked=t;
  discover(t);unsigned player=0,h[40],mp=0,mode=0,rate=0,bits=0,channels=0;char b[96];
- unsigned transport=0;int valid=copy(0x83dfc4,&player,4)&&copy(player,h,sizeof(h))&&copy(0x83dfc0,&mp,4)&&copy(mp,&mode,4)&&disc_dlna_format(h,mode,&rate,&bits,&channels)&&(h[18]==1||h[18]==2||(h[18]==3&&copy(0x89ad98,&transport,4)&&transport==3));
+ unsigned transport=0;int valid=copy(0x83dfc4,&player,4)&&copy(player,h,sizeof(h))&&copy(0x83dfc0,&mp,4)&&copy(mp,&mode,4)&&disc_network_pcm_format(h,mode,&rate,&bits,&channels)&&(h[18]==1||h[18]==2||(h[18]==3&&copy(0x89ad98,&transport,4)&&transport==3));
  if(valid){
   if(rate%1000)snprintf(b,sizeof(b),"PCM %u.%u kHz · %ubit 处理\n%u 声道",rate/1000,(rate%1000)/100,bits,channels);
   else snprintf(b,sizeof(b),"PCM %u kHz · %ubit 处理\n%u 声道",rate/1000,bits,channels);

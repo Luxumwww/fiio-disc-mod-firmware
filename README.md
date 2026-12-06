@@ -93,3 +93,7 @@ DSP 降采样只让自有 DSP 在所选采样率处理，再恢复原输出率�
 - 本项目原创说明文字采用 **CC BY 4.0**，见 [LICENSE-DOCS.md](LICENSE-DOCS.md)。转载请署名 **Luxumwww**、附上本仓库链接，并标注是否修改。
 - 原厂程序、第三方代码、库、算法及烧录工具继续遵守其原有许可。上述 GPL 不代表飞傲整套固件都已开源，也不授予飞傲商标或第三方资源的额外权利。详情见 [第三方说明](THIRD_PARTY_NOTICES.md) 和 [源码范围](SOURCE.md)。
 
+
+## DISI-021 Beta 与当前模块源码
+
+[下载 DISI-021、手机模块和 App](https://github.com/Luxumwww/fiio-disc-mod-firmware/releases/tag/DISI-021)。当前 Host 1.3.264 / UI 1.10.264 的模块版本、功能和源码入口见 [播放器当前模块与源码](docs/播放器当前模块与源码.md)。手机源码在 [phone-direct](phone-direct)，宿主冻结源码在 firmware_dev/module-projects/disc-bt-meter/1.3.264。

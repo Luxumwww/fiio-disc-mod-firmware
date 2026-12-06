@@ -19,7 +19,7 @@ typedef char DiscVisualLayout[(sizeof(unsigned)==4&&sizeof(int)==4&&sizeof(DiscV
 static inline int disc_vs_requested(const DiscVisualRing *r,unsigned t,unsigned mode){
  unsigned lease=r->lease;__sync_synchronize();
  int age=(int)(t-lease);
- return (r->request&1u)&&r->ui_mode==mode&&(mode==2||mode==4)&&age>=-250&&age<1000;
+ return (r->request&1u)&&r->ui_mode==mode&&(mode==2||mode==4||mode==5)&&age>=-250&&age<1000;
 }
 static inline void disc_vs_invalidate(DiscVisualRing *r){
  if(__sync_lock_test_and_set(&r->lock,1))return;

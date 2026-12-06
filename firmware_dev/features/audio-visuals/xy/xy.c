@@ -8,6 +8,7 @@ extern void *memset(void *,int,unsigned),*memcpy(void *,const void *,unsigned);
 #define TOP 0
 static unsigned canvas[129600],mixed[129600],base[129600];
 static unsigned char phosphor[SIDE*SIDE];
+static unsigned char grid[SIDE*SIDE];
 static unsigned palette[3][256];
 static short points[DISC_SCOPE_MAX_SAMPLES][2];static unsigned count,sampling,received,updated,generation,ready;
 static int gain=256;
@@ -35,8 +36,9 @@ static void paint_labels(unsigned *target){ for(unsigned i=0;i<sizeof(labels)/si
 static void init(void){if(ready)return;ready=1;
  for(unsigned y=0;y<360;y++)for(unsigned x=0;x<360;x++)base[y*360+x]=0xff070c0fu;
  for(unsigned y=0;y<SIDE;y++)for(unsigned x=0;x<SIDE;x++){
-  unsigned grid=(x==180||y==180)?2:(((x>0&&x<359&&x%30==0)||(y>0&&y<359&&y%30==0))?1:0);
-  base[(y+TOP)*360+x+LEFT]=grid==2?0xff29424au:grid==1?0xff17272eu:0xff091116u;
+  unsigned kind=(x==180||y==180)?2:(((x>0&&x<359&&x%30==0)||(y>0&&y<359&&y%30==0))?1:0);
+  grid[y*SIDE+x]=(unsigned char)kind;
+  base[(y+TOP)*360+x+LEFT]=kind==2?0xff29424au:kind==1?0xff17272eu:0xff091116u;
  }
  for(unsigned g=0;g<3;g++)for(unsigned v=0;v<256;v++){
   unsigned b=g==2?74:g==1?46:22,r=g==2?41:g==1?23:9,green=g==2?66:g==1?39:17;
@@ -47,7 +49,7 @@ static void init(void){if(ready)return;ready=1;
 }
 static void reset(void){init();memset(phosphor,0,sizeof(phosphor));memcpy(canvas,base,sizeof(canvas));count=sampling=received=updated=0;gain=256;generation++;}
 static void feed(const short (*stereo)[2],unsigned n,unsigned rate,unsigned t){if(!stereo||!n||n>DISC_SCOPE_MAX_SAMPLES||rate<8000||rate>768000)return;init();memcpy(points,stereo,n*sizeof(points[0]));count=n;sampling=rate;received=t;}
-static void tick(unsigned t){init();if(updated&&t-updated<16)return;unsigned dt=updated?t-updated:16;updated=t;if(dt>200)dt=200;
+static void tick(unsigned t){init();if(updated&&t-updated<8)return;unsigned dt=updated?t-updated:16;updated=t;if(dt>200)dt=200;
  unsigned decay=dt>=80?128:256-dt*3/2;
  for(unsigned i=0;i<SIDE*SIDE;i++){unsigned v=phosphor[i]*decay>>8;phosphor[i]=(unsigned char)(v<3?0:v);}
  if(count&&t-received<=120){
@@ -71,10 +73,8 @@ static void tick(unsigned t){init();if(updated&&t-updated<16)return;unsigned dt=
    if(i)segment(px,py,x,y);else point(x,y);px=x;py=y;
   }
  }
- for(unsigned y=0;y<SIDE;y++)for(unsigned x=0;x<SIDE;x++){
-  unsigned g=(x==180||y==180)?2:(((x>0&&x<359&&x%30==0)||(y>0&&y<359&&y%30==0))?1:0);
-  canvas[(y+TOP)*360+x+LEFT]=palette[g][phosphor[y*SIDE+x]];
- }paint_labels(canvas);generation++;
+ for(unsigned i=0;i<SIDE*SIDE;i++)canvas[i]=palette[grid[i]][phosphor[i]];
+ paint_labels(canvas);generation++;
 }
 static const DiscVisualImage *compose(unsigned progress,const unsigned *main){
  unsigned from_right=progress&DISC_XY_FROM_RIGHT;progress&=65535u;if(progress>360)progress=360;init();if(progress==360){return &image;}

@@ -1,6 +1,7 @@
 /* Shared by the actual UI and the offline transition tests. The runtime
  * publishes usb_active=0 before teardown; only a fresh, completed audio
  * reservation may transfer the physical port to the native player. */
+#include "../bluetooth-meter/usb_mode_policy.h"
 static int usb_state_value(const char *s,const char *key,char *out,unsigned capacity){
  unsigned found=0;
  if(!capacity)return 0;
@@ -30,12 +31,12 @@ static int usb_state_unsigned(const char *s,const char *key,unsigned *value){
 }
 static int usb_port_state_ready(const char *s,unsigned mode,unsigned requested_ms,unsigned now_ms){
  unsigned updated,workmode;
- if(mode!=0&&mode!=3)return 0;
+ if(!usb_ui_mode_supported(mode,mode==5))return 0;
  if(!usb_state_unsigned(s,"updated",&updated)||!usb_state_unsigned(s,"work_mode",&workmode)||workmode!=mode)return 0;
  /* Require a publication in a later second than the request, rather than
   * accepting an old state that happened to be written in the same second. */
  if(updated<=requested_ms/1000u||updated>now_ms/1000u||now_ms/1000u-updated>5)return 0;
- if(!usb_state_is(s,"pause_reason",mode==0?"pure_usb_audio":"bt_usb_audio")||
+ if(!usb_state_is(s,"pause_reason",mode==0?"pure_usb_audio":mode==5?"direct_usb_audio":"bt_usb_audio")||
     !usb_state_is(s,"usb_active","0")||!usb_state_is(s,"transition","")||
     !usb_state_is(s,"rescue","0")||!usb_state_is(s,"usb_priority",""))return 0;
  return usb_state_is(s,"mode","off")||

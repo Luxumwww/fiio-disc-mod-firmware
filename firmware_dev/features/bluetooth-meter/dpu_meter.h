@@ -8,6 +8,7 @@ static unsigned accel_token;
 static int dpu_on,dpu_failed,dpu_fill[2],dpu_drawn[3][2];
 static int dpu_drop_pending,dpu_base_only,dpu_xy_shade,dpu_main_shade,dpu_main_ready,dpu_pure_shade;
 static int dpu_dac_home;
+static int dpu_direct_background;
 static int dpu_defer_frame;
 static unsigned dpu_main_rotation,dpu_main_generation,dpu_frozen_kind;
 static unsigned dpu_shade_height,dpu_shade_mask[3],dpu_frozen_generation,dpu_frozen_rotation=4;
@@ -69,7 +70,7 @@ static void dpu_finish(int rendered){
  /* The DAC home is already drawn in the base plane. The lease only enables
   * the provider's previous-damage synchronization before native flushes.
   * An independent present here would add redundant pans/vsync waits. */
- if(dpu_dac_home)return;
+ if(dpu_dac_home||dpu_direct_background)return;
  if(!active||(!enabled&&!xy_progress&&!dpu_main_shade)||((menu_open||native_overlay_open)&&!dpu_base_only&&!dpu_xy_shade&&!dpu_main_shade)||(!visual_mode()&&!dpu_pure_shade)){dpu_stop();return;}
  if(accel_token&&!accel->valid(accel_token))dpu_stop();
  if(dpu_on)accel->present(accel_token);

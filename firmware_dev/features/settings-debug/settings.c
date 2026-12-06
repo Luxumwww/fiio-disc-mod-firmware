@@ -3,6 +3,7 @@ typedef unsigned size_t;
 typedef long ssize_t;
 extern int open(const char *,int,...),close(int),read(int,void *,size_t),write(int,const void *,size_t);
 extern int access(const char *,int),rename(const char *,const char *),unlink(const char *),fsync(int);
+extern int mkdir(const char *,unsigned);
 extern ssize_t readlink(const char *,char *,size_t);
 extern int memcmp(const void *,const void *,size_t),strcmp(const char *,const char *);
 extern void *dlsym(void *,const char *);
@@ -219,20 +220,8 @@ static void clicked(void *e) {
 }
 
 #include "bt_wifi_native.h"
-/* Explicit requests only. Use the stock asynchronous Wi-Fi command and UI
- * state, never infer OFF from a temporarily unassociated wlan0 interface. */
-static void wifi_request(void){
- if(access("/usr/data/disc-settings.wifi-enable",0))return;
- if(*(volatile unsigned char *)0x8de000)return; /* Native operation in progress. */
- bt_wifi_manual_request();
- if(!*(volatile unsigned char *)0x8e171d)FN(0x470128,void (*)(void))();
- else {
-  char carrier=0;int f=open("/sys/class/net/wlan0/carrier",0);if(f>=0){read(f,&carrier,1);close(f);}
-  if(carrier!='1')FN(0x48b28c,void (*)(const char *,unsigned,const char *))((const char *)0x69fd48,0,0);
-  FN(0x481bec,void (*)(int))(1);
- }
- unlink("/usr/data/disc-settings.wifi-enable");note("Wi-Fi enabled through native control\n");
-}
+#include "wifi_enable.h"
+#include "mq_reopen.h"
 static void open_clicked(void *e){
  if(!stationary_clicked(e))return;
  LvObj *target=lv_event_target(e);
@@ -646,6 +635,9 @@ __attribute__((constructor)) static void start(void) {
  startup_trace("constructor.enter");
  if(!identity()){if(player_identity()){startup_trace("player.identity-ok");enable_wifi_capture();diag_start();pc_install();library_scope_player_install();if(pc_real_usleep){bp_install();cover_install();}startup_trace("player.ready");}return;}
  startup_trace("ui.identity-ok");
+ /* The UI publishes Wi-Fi and Direct state before the runtime service starts. */
+ if(!mkdir("/tmp/disc-runtime",0700))startup_trace("ui.runtime-dir-created");
+ mq_reopen_install();
  if(!module_cache_sync("/usr/data/disc-settings/module-ui.so")){startup_trace("ui.cache.failed");return;}
  startup_trace("ui.cache.ok");
  remote_eq_install();

@@ -29,23 +29,26 @@ extern int getpid(void);
 #define fontstyle FN(0x48831c,void **(*)(unsigned))
 #define textalign FN(0x4f6e50,void (*)(LvObj *,unsigned,unsigned))
 #include "../audio-visuals/usbdac_format.h"
-#include "../dlna/audio_format.h"
+#include "../audio-visuals/network_pcm_format.h"
 #include "../audio-visuals/visual_normalize.h"
 #include "../audio-visuals/visual_spectrum_input.h"
 #include "../audio-visuals/visual_reconstruct.h"
 #include "../visual-signal/ring.h"
+#include "../visual-signal/raw_clock.h"
+static DiscRawVisualClock raw_visual_clock;
+#include "../direct-wireless/mode_context.h"
 static int visual_post,visual_source_error;
 static void visual_source_toggle(void);
 static const char *visual_source_caption(void){return visual_source_error?"保存失败":visual_post?"信号 音效后":"信号 原始";}
 static int dac_info_enabled=1,dac_normalize_enabled=1,net_info_enabled=1,net_normalize_enabled=1;
 static int online_music_session(void){return *(unsigned char *)0x8e1729==12&&!access("/tmp/disc-online-music/session",0);}
-static int dlna_visual(void){return *(unsigned *)0x8e16d4==5&&*(unsigned char *)0x8e1729==12;}
-static unsigned visual_pref_index(void){return dlna_visual()?2:*(unsigned *)0x8e16d4==1?1:0;}
+static int dlna_visual(void){return native_network_page()&&!direct_mode();}
+static unsigned visual_pref_index(void){return direct_mode()?3:dlna_visual()?2:*(unsigned *)0x8e16d4==1?1:0;}
 static int visual_normalized(void){return dlna_visual()?net_normalize_enabled:*(unsigned *)0x8e16d4==1&&dac_normalize_enabled;}
 static unsigned visual_source_data[DISC_SPECTRUM_SAMPLES*2*16];
 static int usbdac_enabled;static unsigned usbdac_checked,last_visual_mode=99;
-static int visual_mode(void){return dlna_visual()||disc_visual_mode(*(unsigned *)0x8e16d4,usbdac_enabled);}
-static unsigned visual_native_callback(void){return dlna_visual()?0x4763e0:*(unsigned *)0x8e16d4==1?0x475840:0x477d50;}
+static int visual_mode(void){return native_network_page()||disc_visual_mode(*(unsigned *)0x8e16d4,usbdac_enabled);}
+static unsigned visual_native_callback(void){return native_network_page()?0x4763e0:*(unsigned *)0x8e16d4==1?0x475840:0x477d50;}
 static LvObj *layer,*led[128],*button,*caption,*level_glyph;
 static LvObj *rate_button,*rate_caption,*rate_glyph;static int rate_enabled=1;
 static LvObj *eq_button,*eq_caption,*eq_glyph;static int eq_seen=-1;
@@ -119,23 +122,30 @@ static int dac_home_sampling(void);
 static void dac_home_feed(const unsigned char *,unsigned,unsigned,unsigned,unsigned,unsigned,unsigned);
 static int usbdac_pcm(unsigned t){
  unsigned player,header[40],state,mode_pointer,workmode,rate,bits,channels,ring[10],after[10];
- if(!copy(0x83dfc4,&player,4)||!copy(player,header,sizeof(header))||!copy(0x839a74,&state,4)||!copy(0x83dfc0,&mode_pointer,4)||!copy(mode_pointer,&workmode,4)||!(dlna_visual()?disc_dlna_format(header,workmode,&rate,&bits,&channels):disc_uac_format(header,workmode,state,&rate,&bits,&channels)))return 0;
+ if(!copy(0x83dfc4,&player,4)||!copy(player,header,sizeof(header))||!copy(0x839a74,&state,4)||!copy(0x83dfc0,&mode_pointer,4)||!copy(mode_pointer,&workmode,4)||!(native_network_page()?disc_network_pcm_format(header,workmode,&rate,&bits,&channels):disc_uac_format(header,workmode,state,&rate,&bits,&channels)))return 0;
  if(!copy(player+0x130,ring,sizeof(ring)))return 0;
  int home_fft=page_kind==DISC_PAGE_HOME&&dac_home_sampling();
  unsigned step=page_kind==DISC_PAGE_HOME&&!home_fft?1:page_kind==DISC_PAGE_SPECTRUM||home_fft?disc_spectrum_step(rate):disc_scope_step(rate),samples=page_kind==DISC_PAGE_SPECTRUM||home_fft?DISC_SPECTRUM_SAMPLES:page_kind==DISC_PAGE_HOME?960u:disc_scope_samples(rate),frame=(bits/8)*channels,padding=page_kind!=DISC_PAGE_HOME&&page_kind!=DISC_PAGE_SPECTRUM?disc_scope_padding(rate):0,bytes=(samples*step+padding*2)*frame,capacity=ring[9],pos=ring[4];
  if(capacity<bytes||capacity>8*1024*1024||pos>=capacity||pos%frame||countermod(ring[2],ring[3],capacity)!=pos||!mapped(ring[0],capacity))return 0;
- if(ring[2]==lasttotal&&ring[3]==lasttotalhi)return lastadvance&&t-lastadvance<=300;
+ int clocked=direct_mode()&&page_kind!=DISC_PAGE_HOME&&bits==32&&channels==2;
+ if(!clocked&&ring[2]==lasttotal&&ring[3]==lasttotalhi)return lastadvance&&t-lastadvance<=300;
  if(ring[3]==0&&ring[2]<bytes)return 0;
  unsigned char *data=(void *)visual_source_data;
- unsigned offset=(pos+capacity-bytes)%capacity,head=bytes<capacity-offset?bytes:capacity-offset;
+ unsigned offset=(pos+capacity-bytes)%capacity;
+ DiscRawVisualClock next_clock=raw_visual_clock;
+ if(clocked&&!disc_raw_visual_window(&next_clock,ring,rate,bytes,(unsigned)playerpid,page_kind,t,&offset))return 0;
+ unsigned head=bytes<capacity-offset?bytes:capacity-offset;
  if(!copy(ring[0]+offset,data,head)||(head<bytes&&!copy(ring[0],data+head,bytes-head)))return 0;
- if(!copy(player+0x130,after,sizeof(after))||after[0]!=ring[0]||after[9]!=capacity||after[3]!=ring[3]||after[2]<ring[2]||after[2]-ring[2]>=capacity-bytes)return 0;
+ unsigned retained=clocked?next_clock.behind_bytes:0;
+ if(!copy(player+0x130,after,sizeof(after))||after[0]!=ring[0]||after[9]!=capacity||after[3]!=ring[3]+(after[2]<ring[2])||after[2]-ring[2]>=capacity-bytes-retained)return 0;
  unsigned current[40];if(!copy(player,current,sizeof(current))||memcmp(header+3,current+3,4*4)||current[11]!=header[11]||current[38]!=header[38])return 0;
  if(disc_uac_is_dop(data,bits,channels,samples))return 0;
+ if(clocked)raw_visual_clock=next_clock;
+ if(direct_mode()&&page_kind==DISC_PAGE_HOME&&!xy_progress){unsigned long long energy[2]={0,0};for(unsigned i=0;i<samples;i++)for(unsigned c=0;c<2;c++){unsigned index=i*channels+(channels==1?0:c);int sample=bits==32?((int *)(void *)data)[index]>>16:bits==16?((short *)(void *)data)[index]:(int)(((unsigned)data[index*3]|(unsigned)data[index*3+1]<<8|(unsigned)data[index*3+2]<<16)<<8)>>16;energy[c]+=(long long)sample*sample;}for(unsigned c=0;c<2;c++)value[c]=level(energy[c]);}
  if(home_fft)dac_home_feed(data,bits,channels,rate,t,samples,step);else xy_feed_pcm(data,bits,channels,rate,t,samples);lasttotal=ring[2];lasttotalhi=ring[3];lastadvance=t;lastbits=bits;metarate=rate;metabits=bits;return 1;
 }
 static int visual_post_pcm(unsigned t){
- unsigned mode=*(unsigned *)0x8e16d4==1?4:2;
+ unsigned mode=direct_mode()?5:*(unsigned *)0x8e16d4==1?4:2;
  if(!vs_ui||!vs_ui_wanted)return 0;
  unsigned rate=vs_ui->rate;if(rate<8000||rate>384000||(mode==2&&rate>192000))return 0;
  int home_fft=mode==4&&page_kind==DISC_PAGE_HOME&&dac_home_sampling();
@@ -147,13 +157,13 @@ static int visual_post_pcm(unsigned t){
  if(!disc_vs_read_window(vs_ui,data,frames,rate,mode,(unsigned)playerpid,t,end,0,&window))return 0;
  if(home_fft)dac_home_feed((const unsigned char *)data,32,2,rate,t,samples,step);
  else xy_feed_pcm((const unsigned char *)data,32,2,rate,t,samples);
- if(mode==2&&page_kind==DISC_PAGE_HOME&&!xy_progress){unsigned long long energy[2]={0,0};for(unsigned i=0;i<960;i++)for(unsigned c=0;c<2;c++){int sample=data[i*2+c]>>16;energy[c]+=(long long)sample*sample;}for(unsigned c=0;c<2;c++)value[c]=level(energy[c]);}
+ if((mode==2||mode==5)&&page_kind==DISC_PAGE_HOME&&!xy_progress){unsigned long long energy[2]={0,0};for(unsigned i=0;i<960;i++)for(unsigned c=0;c<2;c++){int sample=data[i*2+c]>>16;energy[c]+=(long long)sample*sample;}for(unsigned c=0;c<2;c++)value[c]=level(energy[c]);}
  vs_ui_last_sequence=window.sequence;lastadvance=t;lastbits=32;return 1;
 }
 static int pcm_levels(unsigned t){
  if(visual_post&&!dlna_visual())return visual_post_pcm(t);
  unsigned ctx,a[8],player,ring[10],after[10];
- if(*(unsigned *)0x8e16d4==1||dlna_visual())return usbdac_pcm(t);
+ if(*(unsigned *)0x8e16d4==1||native_network_page())return usbdac_pcm(t);
  if(!copy(0x898d70,&ctx,4)||!copy(ctx,a,32)||a[5]!=1||a[7]!=1||(a[3]!=1&&a[3]!=2)||a[1]<8000||a[1]>192000)return 0;
  /* Verified ALSA format table: 16=S16_LE, 32=S32_LE. Packed 24-bit is deliberately rejected. */
  unsigned bits=a[2],channels=a[3],frame=bits==32?4*channels:bits==16?2*channels:0;if(!frame)return 0;
@@ -204,7 +214,6 @@ static void place(unsigned address,int w,int h,int align,int x,int y){LvObj *o=L
 static void statictext(LvObj *o){if(o&&lv_valid(o))FN(0x52f4f0,void (*)(LvObj *,unsigned))(o,1);}
 #include "bt_button_status.h"
 static void compact_layout(LvObj *panel){
- bt_button_sync();
  ensurefonts();
  if(layout_panel!=panel){layout_panel=panel;layout_long=-1;codec_text[0]=rate_text[0]=format_text[0]=0;
   LvObj *song=LV_GLOBAL(0x8de3bc),*artist=LV_GLOBAL(0x8de3b8);
@@ -255,6 +264,7 @@ static void restore_layout(void){
  smallfont(LV_GLOBAL(0x8de3b8),(void *)0x83ac5c);
  LvObj *badge=LV_GLOBAL(0x8de3b4);if(badge&&lv_valid(badge)){show(badge,1);smallfont(badge,(void *)0x83ac64);lv_size(badge,100,40);lv_align(badge,2,0,311);opa(badge,127,0);lv_color(badge,0xffffffff,0);textalign(badge,2,0);}
 }
+static void animate_levels(unsigned);
 static void refreshbutton(void){if(!button||!caption)return;lv_text(caption,enabled?"电平 开":"电平 关");if(level_glyph)src(level_glyph,enabled?&level_icon_1:&level_icon_0);}
 static void refreshratebutton(void){if(rate_button&&rate_caption){lv_text(rate_caption,visual_source_caption());if(rate_glyph)src(rate_glyph,visual_post?&rate_icon_1:&rate_icon_0);}}
 static int tapx,tapy,moved=1;static unsigned downat;
@@ -267,7 +277,7 @@ static int control_clicked(void *e){if(vt_editing||lv_event_code(e)!=7||lv_event
 static void touch(void *e){unsigned code=lv_event_code(e);int pt[2];void *indev=FN(0x4e42e8,void *(*)(void))();if(!indev)return;FN(0x4e45bc,void (*)(void *,int *))(indev,pt);
  if(code==1){tapx=pt[0];tapy=pt[1];moved=0;downat=now();}else if(code==2||code==8){int dx=pt[0]-tapx,dy=pt[1]-tapy;if(dx*dx+dy*dy>100)moved=1;}}
 static void menu_gesture(void *e,int bottom_exit){
- if(vt_editing||!active||*(unsigned *)0x8e16d4!=3)return;
+ if(vt_editing||!active||(*(unsigned *)0x8e16d4!=3&&!direct_mode()))return;
  touch(e);if(lv_event_code(e)!=8||(bottom_exit&&tapy>=271)||now()-lastfold<=300)return;
  int pt[2];void *indev=FN(0x4e42e8,void *(*)(void))();if(!indev)return;FN(0x4e45bc,void (*)(void *,int *))(indev,pt);
  int dx=pt[0]-tapx,dy=pt[1]-tapy;
@@ -304,7 +314,7 @@ static void menu_layout(void){
 }
 static void toggle(void *e){if(!control_clicked(e))return;enabled=!enabled;refreshbutton();value[0]=value[1]=0;lastadvance=0;
  int f=open("/usr/data/disc-runtime/module-data/disc-bt-meter/display-enabled.new",1|0x100|0x200,0600);if(f>=0){char c=enabled?'1':'0';int n=write(f,&c,1);close(f);if(n==1)rename("/usr/data/disc-runtime/module-data/disc-bt-meter/display-enabled.new","/usr/data/disc-runtime/module-data/disc-bt-meter/display-enabled");}
- show(layer,active&&enabled&&*(unsigned *)0x8e16d4==3);
+ show(layer,active&&enabled&&(*(unsigned *)0x8e16d4==3||direct_mode()));
 }
 static void toggle_rate(void *e){if(control_clicked(e))visual_source_toggle();}
 #include "toolbar_status.h"
@@ -312,7 +322,7 @@ static void eq_return(void){
  /* The native EQ swipe invokes this before deleting its own page. */
  if(*(unsigned *)0x8e16d4==1)FN(0x475878,void (*)(void))();
  else if(*(unsigned *)0x8e16d4==3)FN(0x477e8c,void (*)(void))();
- else if(dlna_visual())FN(0x4777e0,void (*)(void))();
+ else if(native_network_page())FN(0x4777e0,void (*)(void))();
  else FN(0x461760,void (*)(void))();
  disc_toolbar_restore(&eq_toolbar_status);eq_toolbar_status.bar=0;
 }
@@ -364,13 +374,14 @@ static void brightness_layout(LvObj *bright,int restore){
  if(!restore&&(bb[0]!=hb[0]+40||bb[1]!=hb[1]+bright_current_y))lv_align(bright,2,0,bright_current_y);
 }
 extern void *memcpy(void *,const void *,unsigned),*memset(void *,int,unsigned);
+#include "../direct-wireless/mode_ui.h"
 #include "dpu_meter.h"
 #include "xy_page.h"
 static void shade_capture_main(void){
  unsigned *base=(void *)DU(0x8e0924),frame=DU(0x8e0914);
  if(!base||frame>=2||DU(0x8e0910)!=518400)return;
  dpu_main_rotation=display_rotation();memcpy(dpu_frozen_xy,base+frame*129600,518400);
- if(*(unsigned *)0x8e16d4==3&&enabled&&dpu_on){
+ if((*(unsigned *)0x8e16d4==3||direct_mode())&&enabled&&dpu_on){
   for(unsigned j=0;j<128;j++){const Tile *tile=&tiles[j];int state=dpu_fill[j/64]-(int)(j%64)*4;if(state<0)state=0;if(state>4)state=4;const unsigned *source=tile->image[state].data;
    for(int y=0;y<tile->h;y++)for(int x=0;x<tile->w;x++){unsigned pixel=source[y*tile->w+x],alpha=pixel>>24;if(!alpha)continue;unsigned i=disc_physical_index(tile->x+x,tile->y+y,dpu_main_rotation),back=dpu_frozen_xy[i],out=0xff000000u;
     for(unsigned c=0;c<3;c++){unsigned a=(pixel>>(c*8))&255,b=(back>>(c*8))&255;out|=((a*alpha+b*(255-alpha)+127)/255)<<(c*8);}dpu_frozen_xy[i]=out;
@@ -394,7 +405,7 @@ static void setupleds(LvObj *panel){
 }
 void disc_bt_activate(int yes){
  if(!configured){guarded=1;for(unsigned i=0;i<sizeof(bt_guards)/sizeof(bt_guards[0]);i++)if(memcmp((void *)bt_guards[i].address,bt_guards[i].bytes,16))guarded=0;char b[8];if(textread(DISC_VS_PREF,b,sizeof(b)))visual_post=b[0]=='1';if(textread("/usr/data/disc-runtime/module-data/disc-bt-meter/display-enabled",b,sizeof(b)))enabled=b[0]=='1';if(textread("/usr/data/disc-runtime/module-data/disc-bt-meter/realtime-enabled",b,sizeof(b)))rate_enabled=b[0]=='1';if(textread("/usr/data/disc-runtime/module-data/disc-bt-meter/menu-expanded-v2",b,sizeof(b)))folded=b[0]!='1';if(textread("/usr/data/disc-runtime/module-data/disc-bt-meter/usbdac-info-enabled",b,sizeof(b)))dac_info_enabled=b[0]=='1';if(textread("/usr/data/disc-runtime/module-data/disc-bt-meter/usbdac-normalize-enabled",b,sizeof(b)))dac_normalize_enabled=b[0]=='1';if(textread("/usr/data/disc-runtime/module-data/disc-bt-meter/dlna-info-enabled",b,sizeof(b)))net_info_enabled=b[0]=='1';if(textread("/usr/data/disc-runtime/module-data/disc-bt-meter/dlna-normalize-enabled",b,sizeof(b)))net_normalize_enabled=b[0]=='1';configured=1;}
- active=yes&&guarded;if(!active){xy_reset_page();dpu_stop();forget();decoderclose();monitor_close();show(layer,0);show(button,0);show(caption,0);}
+ active=yes&&guarded;if(!active){direct_stop(1);direct_checked=0;xy_reset_page();dpu_stop();forget();decoderclose();monitor_close();show(layer,0);show(button,0);show(caption,0);}
 }
 int disc_bt_fast(void){return fast_ui;}
 #include "visual_refresh.h"
@@ -409,14 +420,17 @@ int disc_bt_fast(void){return fast_ui;}
 #include "visual_toolbar_edit.h"
 static void prepare_frame(void){
  if(!configured||!guarded)return;dsp_ui_poll();unsigned mode=*(unsigned *)0x8e16d4;
- vt_guard(mode);
+ vt_guard(direct_toolbar_mode(mode));
  pure_prepare(mode);
  work_modes_prepare();
  unsigned stamp=now();if(!usbdac_checked||stamp-usbdac_checked>=500){usbdac_checked=stamp;char capability[32];usbdac_enabled=access("/usr/data/disc-runtime/components/disc-usbdac-visuals/disabled",0)&&access("/tmp/sdcard/DISC_MODULES_SAFE_MODE",0)&&textread("/usr/data/disc-runtime/components/disc-usbdac-visuals/current/FEATURES",capability,sizeof(capability))&&!strcmp(capability,"usbdac-visuals-abi1\n");}
- if(mode!=last_visual_mode){if(xy_cover&&lv_valid(xy_cover))FN(0x4e9994,void (*)(LvObj *))(xy_cover);xy_reset_page();dpu_stop();forget();last_visual_mode=mode;}
+ unsigned identity=direct_mode()?6:mode;int bluetooth_ui=mode==3||direct_mode();
+ if(identity!=last_visual_mode){if(xy_cover&&lv_valid(xy_cover))FN(0x4e9994,void (*)(LvObj *))(xy_cover);xy_reset_page();dpu_stop();forget();last_visual_mode=identity;}
  usbdac_menu_visibility(mode);LvObj *bright=LV_GLOBAL(0x8deeb4);
  LvObj *badge=LV_GLOBAL(0x8de3b4);
- LvObj *panel=LV_GLOBAL(dlna_visual()?0x8de290:mode==1?0x8de21c:0x8de3e4);
+ LvObj *panel=LV_GLOBAL(native_network_page()?0x8de290:mode==1?0x8de21c:0x8de3e4);
+ direct_ui_prepare(panel);
+ if(layer&&lv_valid(layer)&&panel&&parent(layer)!=panel){LvObj *old=layer;FN(0x4f7e98,void (*)(LvObj **))(&old);}
  LvObj *shade=LV_GLOBAL(0x8deee4);
  LvObj *screen=lv_active_screen(lv_disp_default());
  unsigned shade_height=active?shade_visible_height(shade):0;
@@ -434,9 +448,13 @@ static void prepare_frame(void){
  LvObj *volume=LV_GLOBAL(0x8def7c);native_overlay_open=volume&&lv_valid(volume)&&!(*(unsigned *)((char *)volume+0x24)&1);
  menu_open=active&&visual_mode()&&shade_height>0;
  int visible=panel&&lv_valid(panel)&&lv_active_screen(lv_disp_default())==panel;meter_visible=visible&&active&&visual_mode();
+ /* Cover motion and its button share the actual remote playback state.
+  * PCM sampling is optional (the level display may be disabled). */
+ if(mode==3&&visible&&!menu_open)bt_button_sync();
  xy_bind(online_music_session()?0:panel);
+ direct_bg_prepare(panel,stamp,active&&(direct_mode()||mode==3)&&visible&&!xy_progress&&!xy_dragging&&!xy_animating&&!menu_open&&!native_overlay_open,direct_mode()?direct_play_state==3:bt_button_state==1);
  unsigned refresh_period=0;
- if(active&&((mode==0&&shade_height>0)||(visual_mode()&&(menu_open||(((mode==3&&enabled)||xy_progress||xy_dragging||xy_animating)&&visible)))))refresh_period=16;
+ if(active&&((mode==0&&shade_height>0)||(visual_mode()&&(menu_open||(((bluetooth_ui&&(enabled||direct_bg_active))||xy_progress||xy_dragging||xy_animating)&&visible)))))refresh_period=16;
  else if(active&&mode==1&&usbdac_enabled&&visible&&!native_overlay_open&&DU(0x83abd0))refresh_period=33;
  frameperiod(refresh_period);
  if(fast_ui)refreshes++;
@@ -451,16 +469,17 @@ static void prepare_frame(void){
  dpu_xy_shade=active&&visual_mode()&&visible&&xy_progress==360&&xy_frame&&menu_open&&!native_overlay_open;
  dpu_shade_height=(dpu_xy_shade||dpu_main_shade)?shade_height:0;
  dpu_dac_home=active&&mode==1&&usbdac_enabled&&visible&&!xy_progress&&!xy_dragging&&!xy_animating&&!menu_open&&!native_overlay_open&&DU(0x83abd0);
- dpu_base_only=dpu_dac_home||(active&&visual_mode()&&visible&&xy_progress&&xy_frame&&(menu_open||native_overlay_open)&&!dpu_xy_shade);
- dpu_begin(active&&(dpu_dac_home||dpu_pure_shade||(visual_mode()&&((mode==3&&enabled)||xy_progress||dpu_main_shade)&&visible&&(!(menu_open||native_overlay_open)||dpu_base_only||dpu_xy_shade||dpu_main_shade)))&&DU(0x83abd0));
+ dpu_direct_background=direct_bg_active&&!enabled&&visible&&!xy_progress&&!xy_dragging&&!xy_animating&&!menu_open&&!native_overlay_open&&DU(0x83abd0);
+ dpu_base_only=dpu_dac_home||dpu_direct_background||(active&&visual_mode()&&visible&&xy_progress&&xy_frame&&(menu_open||native_overlay_open)&&!dpu_xy_shade);
+ dpu_begin(active&&(dpu_dac_home||dpu_direct_background||dpu_pure_shade||(visual_mode()&&((bluetooth_ui&&enabled)||xy_progress||dpu_main_shade)&&visible&&(!(menu_open||native_overlay_open)||dpu_base_only||dpu_xy_shade||dpu_main_shade)))&&DU(0x83abd0));
  pure_backdrop_prepare(screen,pure_menu&&dpu_main_ready);
  xy_prepare_picture();
  dac_info_prepare(panel,meter_visible);
- if(!active||mode!=3){if(menu_clip&&lv_valid(menu_clip)&&menu_fold_state>=0){FN(0x51b4b8,int (*)(void *,void *))(menu_clip,menu_height);menu_fold_state=-1;}show(menu_clip,0);if(gesture_grid&&lv_valid(gesture_grid)&&!original_grid_bubble)lv_clear_flag(gesture_grid,0x4000);restore_layout();show(layer,0);show(button,0);show(caption,0);show(rate_button,0);show(rate_caption,0);show(eq_button,0);show(eq_caption,0);show(usb_button,0);show(usb_caption,0);show(fold_button,0);if(shifted&&bright&&lv_valid(bright)){lv_clear_flag(bright,0x60000&~original_bright_flags);brightness_layout(bright,1);shifted=0;}if(badge_shifted&&badge&&lv_valid(badge)){lv_align(badge,2,0,311);badge_shifted=0;}usbdac_prepare_menu();if(active&&mode==1&&menu_open&&dac_menu_mode())vt_prepare(1,dac_shade,dac_clip,dac_buttons,dac_captions);return;}
+ if(!active||!bluetooth_ui){if(menu_clip&&lv_valid(menu_clip)&&menu_fold_state>=0){FN(0x51b4b8,int (*)(void *,void *))(menu_clip,menu_height);menu_fold_state=-1;}show(menu_clip,0);if(gesture_grid&&lv_valid(gesture_grid)&&!original_grid_bubble)lv_clear_flag(gesture_grid,0x4000);restore_layout();show(layer,0);show(button,0);show(caption,0);show(rate_button,0);show(rate_caption,0);show(eq_button,0);show(eq_caption,0);show(usb_button,0);show(usb_caption,0);show(fold_button,0);if(shifted&&bright&&lv_valid(bright)){lv_clear_flag(bright,0x60000&~original_bright_flags);brightness_layout(bright,1);shifted=0;}if(badge_shifted&&badge&&lv_valid(badge)){lv_align(badge,2,0,311);badge_shifted=0;}usbdac_prepare_menu();if(active&&mode==1&&menu_open&&dac_menu_mode())vt_prepare(1,dac_shade,dac_clip,dac_buttons,dac_captions);return;}
  if(panel&&lv_valid(panel)&&!layer)setupleds(panel);
  int fully_covered=menu_open&&*(int *)((char *)shade+24)>=0;
  show(layer,enabled&&!xy_progress&&!fully_covered&&!dpu_on);
- if(!menu_open&&panel&&lv_valid(panel))compact_layout(panel);
+ if(!menu_open&&panel&&lv_valid(panel)&&!direct_mode())compact_layout(panel);
  /* No menu object/layout work for a shade that is fully closed. Build and
   * restore its native positions before the first visible opening frame. */
  if(!menu_open)return;
@@ -492,20 +511,19 @@ static void prepare_frame(void){
  show(rate_button,1);show(rate_caption,1);
  show(button,1);show(caption,1);
  if(bright&&lv_valid(bright)){if(!shifted)original_bright_flags=*(unsigned *)((char *)bright+0x24)&0x60000;lv_add_flag(bright,0x60000);brightness_layout(bright,0);shifted=1;}
- LvObj *sort_buttons[6]={button,rate_button,eq_button,usb_button,rotate_button,dsp_button},*sort_labels[6]={caption,rate_caption,eq_caption,usb_caption,rotate_caption,dsp_caption};vt_prepare(3,shade,menu_clip,sort_buttons,sort_labels);
+ LvObj *sort_buttons[6]={button,rate_button,eq_button,usb_button,rotate_button,dsp_button},*sort_labels[6]={caption,rate_caption,eq_caption,usb_caption,rotate_caption,dsp_caption};vt_prepare(direct_mode()?6:3,shade,menu_clip,sort_buttons,sort_labels);
 }
 void disc_bt_prepare(void){validation_frame=1;validation_count=0;prepare_frame();validation_frame=0;validation_count=0;}
-void disc_bt_poll(void){
- unsigned t=now();usb_debug_poll(t);xy_poll(t);
+static void disc_bt_sample(unsigned t){
  unsigned vs_mode=*(unsigned *)0x8e16d4;
- int vs_visible=active&&meter_visible&&!menu_open&&!native_overlay_open&&DU(0x83abd0)&&!dlna_visual()&&(xy_progress||(vs_mode==1&&dac_home_live)||(vs_mode==3&&enabled));
- vs_ui_update(t,visual_post&&vs_visible,vs_mode==1?4:vs_mode==3?2:0);
+ int vs_visible=active&&meter_visible&&!menu_open&&!native_overlay_open&&DU(0x83abd0)&&!dlna_visual()&&(xy_progress||(vs_mode==1&&dac_home_live)||((vs_mode==3||direct_mode())&&enabled));
+ vs_ui_update(t,visual_post&&vs_visible,direct_mode()?5:vs_mode==1?4:vs_mode==3?2:0);
  if(!active){if(usb_phase){discover(t);usb_poll(t);}return;}
  dop_display_poll(t);
  dac_info_poll(t);
  network_info_poll(t);
  /* Status is RAM-only and written at most once per second. */
- if(t-laststate>=1000){laststate=t;char b[2048];int *bc=button?(int *)((char *)button+20):0,*lc=layer?(int *)((char *)layer+20):0,*rc=LV_GLOBAL(0x8deeb4)?(int *)((char *)LV_GLOBAL(0x8deeb4)+20):0;int n=snprintf(b,sizeof(b),"module=1\ndisplay=%d\nmode=%u\npid=%d\nmem_open=%d\nL=%d\nR=%d\nbits=%d\nlast_age_ms=%u\nbutton=%d,%d,%d,%d\nlayer=%d,%d,%d,%d\nbrightness=%d,%d,%d,%d\n",enabled,*(unsigned *)0x8e16d4,playerpid,memfd>=0,value[0]/256,value[1]/256,lastbits,lastadvance?t-lastadvance:0,bc?bc[0]:0,bc?bc[1]:0,bc?bc[2]:0,bc?bc[3]:0,lc?lc[0]:0,lc?lc[1]:0,lc?lc[2]:0,lc?lc[3]:0,rc?rc[0]:0,rc?rc[1]:0,rc?rc[2]:0,rc?rc[3]:0);
+ if(t-laststate>=1000){laststate=t;char b[4096];int *bc=button?(int *)((char *)button+20):0,*lc=layer?(int *)((char *)layer+20):0,*rc=LV_GLOBAL(0x8deeb4)?(int *)((char *)LV_GLOBAL(0x8deeb4)+20):0;int n=snprintf(b,sizeof(b),"module=1\ndisplay=%d\nmode=%u\npid=%d\nmem_open=%d\nL=%d\nR=%d\nbits=%d\nlast_age_ms=%u\nbutton=%d,%d,%d,%d\nlayer=%d,%d,%d,%d\nbrightness=%d,%d,%d,%d\n",enabled,*(unsigned *)0x8e16d4,playerpid,memfd>=0,value[0]/256,value[1]/256,lastbits,lastadvance?t-lastadvance:0,bc?bc[0]:0,bc?bc[1]:0,bc?bc[2]:0,bc?bc[3]:0,lc?lc[0]:0,lc?lc[1]:0,lc?lc[2]:0,lc?lc[3]:0,rc?rc[0]:0,rc?rc[1]:0,rc?rc[2]:0,rc?rc[3]:0);
   n+=snprintf(b+n,sizeof(b)-n,"samples=%u\nvalid_samples=%u\ninterval_ms=%u\nmin_interval_ms=%u\nmax_interval_ms=%u\nrefresh_callbacks=%u\nfast_ui=%d\ncodec=%s\nrate=%u\npcm_bits=%u\nbitrate_kbps=%u\n",attempts,valid_samples,last_interval,min_interval==0xffffffffu?0:min_interval,max_interval,refreshes,fast_ui,metacodec,metarate,metabits,metabitrate);
   n+=snprintf(b+n,sizeof(b)-n,"realtime_kbps=%u\nv5_frame_kbps=%u\nmonitor_open=%d\nmonitor_packets=%u\nmonitor_invalid=%u\nmonitor_capped=%u\nusb_phase=%d\nusb_output=%d\nusb_route=%d\nusb_previous=%d\nmenu_open=%d\n",realtime_kbps,v5_bitrate_current(t),monitorfd>=0,monitor_packets,monitor_invalid,monitor_capped,usb_phase,usb_actual,usb_route,usb_previous,menu_open);
   n+=snprintf(b+n,sizeof(b)-n,"usb_retry_count=%u\nusb_source_retry_count=%u\nusb_host_role=%d\nusb_status=%s\n",usb_retries,usb_source_retries,usb_host_ready,usb_text);
@@ -515,12 +533,16 @@ void disc_bt_poll(void){
   n+=snprintf(b+n,sizeof(b)-n,"dac_home_live=%d\ndac_home_kind=%u\ndac_home_analyses=%u\ndac_home_received=%u\n",dac_home_live,dac_home_kind,dac_home_spectrum.analyses,dac_home_spectrum.received);
   n+=snprintf(b+n,sizeof(b)-n,"visual_source=%s\nvisual_post_blocks=%u\nvisual_post_sequence=%u\nvisual_post_request=%u\n",visual_post?"post_eq_dsp":"raw",vs_ui?vs_ui->blocks:0,vs_ui_last_sequence,vs_ui?vs_ui->request:0);
   n+=snprintf(b+n,sizeof(b)-n,"visual_buffer_ms=%u\n",vs_ui_clock.rate?vs_ui_clock.delay_frames*1000/vs_ui_clock.rate:0);
+  n+=snprintf(b+n,sizeof(b)-n,"visual_raw_buffer_ms=%u\n",raw_visual_clock.clock.rate?raw_visual_clock.clock.delay_frames*1000/raw_visual_clock.clock.rate:0);
+  n+=snprintf(b+n,sizeof(b)-n,"direct_title=%s\ndirect_artist=%s\ndirect_album=%s\ndirect_pcm_kbps=%u\ndirect_cover_ready=%d\ndirect_meta_age_ms=%u\n",direct_title,direct_artist,direct_album,direct_pcm_kbps,direct_cover_ready,direct_meta_at?t-direct_meta_at:0);
+  n+=snprintf(b+n,sizeof(b)-n,"direct_bg_active=%d\ndirect_bg_frames=%u\n",direct_bg_active,direct_bg_frames);
   attempts=valid_samples=refreshes=0;min_interval=0xffffffffu;max_interval=0;
-  int f=open("/tmp/disc-runtime/bt-meter.state",1|0x100|0x200,0600);if(f>=0){write(f,b,n);close(f);}f=open("/tmp/disc-runtime/integrated-disc-bt-meter",1|0x100|0x200,0600);if(f>=0){const char release[]="releases/1.3.220\n";write(f,release,sizeof(release)-1);close(f);}
+  int f=open("/tmp/disc-runtime/bt-meter.state",1|0x100|0x200,0600);if(f>=0){write(f,b,n);close(f);}f=open("/tmp/disc-runtime/integrated-disc-bt-meter",1|0x100|0x200,0600);if(f>=0){const char release[]="releases/" DISC_DIRECT_RELEASE "\n";write(f,release,sizeof(release)-1);close(f);}
  }
- if((*(unsigned *)0x8e16d4==1&&usbdac_enabled)||dlna_visual()){
-  if(memfd<0)discover(t);int home_fft=dac_home_sampling();if(menu_open||native_overlay_open||!meter_visible||(!xy_progress&&!home_fft)||!DU(0x83abd0))return;
-  unsigned period=home_fft?40u:page_kind==DISC_PAGE_SPECTRUM?32u:16u;if(t-lastsample<period)return;lastsample=t;attempts++;discover(t);if(pcm_levels(t))valid_samples++;return;
+ if((*(unsigned *)0x8e16d4==1&&usbdac_enabled)||native_network_page()){
+  if(direct_mode()||usb_owner_mode==5){if(memfd<0)discover(t);usb_poll(t);}
+  if(memfd<0)discover(t);int home_fft=dac_home_sampling();if(menu_open||native_overlay_open||!meter_visible||(!xy_progress&&!home_fft&&!direct_mode())||!DU(0x83abd0))return;
+  unsigned period=home_fft?40u:page_kind==DISC_PAGE_SPECTRUM?32u:direct_mode()&&xy_progress==360?0u:16u;if(t-lastsample<period)return;lastsample=t;attempts++;discover(t);if(pcm_levels(t))valid_samples++;else if(direct_mode()){value[0]=value[1]=0;}if(direct_mode()&&!xy_progress)animate_levels(t);return;
  }
  if(*(unsigned *)0x8e16d4!=3){if(*(unsigned *)0x8e16d4==0&&usb_phase)discover(t);usb_poll(t);if((*(unsigned *)0x8e16d4!=0||!usb_phase)&&memfd>=0)forget();decoderclose();monitor_close();return;}
  /* The shade owns drawing. Keep the lightweight V5 observer running so
@@ -541,6 +563,14 @@ void disc_bt_poll(void){
  if(t-lastsample<sample_period)return;last_interval=lastsample?t-lastsample:0;lastsample=t;attempts++;if(last_interval&&last_interval<1000){if(last_interval<min_interval)min_interval=last_interval;if(last_interval>max_interval)max_interval=last_interval;}discover(t);
  if(!pcm_levels(t)){value[0]=value[1]=0;lastadvance=0;}else valid_samples++;
  if(xy_progress)return;
+ animate_levels(t);
+}
+void disc_bt_poll(void){
+ unsigned t=now();direct_mode_tick(t);usb_debug_poll(t);
+ /* Publish the newest chronological window before rasterizing this frame. */
+ disc_bt_sample(now());xy_poll(now());
+}
+static void animate_levels(unsigned t){
  unsigned dt=lastanimation?t-lastanimation:16;lastanimation=t;if(dt>80)dt=80;
  for(unsigned c=0;c<2;c++){int delta=value[c]-smooth[c],tau=delta>0?28:130;
   if(delta){int step=delta*(int)dt/(tau+(int)dt);if(!step)step=delta>0?1:-1;smooth[c]+=step;}
@@ -548,4 +578,6 @@ void disc_bt_poll(void){
   int old=drawn[c]<0?0:drawn[c],first=drawn[c]<0?0:(old<fill?old:fill)/4,last=drawn[c]<0?63:(old>fill?old:fill)/4;if(last>63)last=63;
   for(int j=first;j<=last;j++){int state=fill-j*4;if(state<0)state=0;if(state>4)state=4;unsigned i=c*64+j;if(!dpu_on&&led[i])src(led[i],&tiles[i].image[state]);}drawn[c]=fill;dpu_fill[c]=fill;}
 }
+
+
 

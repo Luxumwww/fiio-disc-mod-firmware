@@ -10,7 +10,7 @@ static int dop_eq_install(void);
 static unsigned vs_milliseconds(void){long t[2];return clock_gettime(1,t)?0:(unsigned)t[0]*1000u+(unsigned)t[1]/1000000u;}
 static int vs_pcm_format(unsigned *rate){
  unsigned p=PC_WORD(0x83dfc4);int mode=pc_workmode();
- if(!p||(mode!=2&&mode!=4)||PC_WORD(p+0x20)!=2||PC_WORD(p+0x24)!=32||PC_BYTE(0x899060)||PC_WORD(p+0x48)==0||PC_WORD(p+0x48)==3)return 0;
+ if(!p||(mode!=2&&mode!=4&&mode!=5)||PC_WORD(p+0x20)!=2||PC_WORD(p+0x24)!=32||PC_BYTE(0x899060)||PC_WORD(p+0x48)==0||PC_WORD(p+0x48)==3)return 0;
  if(mode==4&&PC_WORD(p+0x2c)==2&&PC_WORD(p+0x58)==1&&PC_WORD(p+0x18)==0)return 0;
  *rate=PC_WORD(p+0x1c);return *rate>=8000&&*rate<=384000;
 }

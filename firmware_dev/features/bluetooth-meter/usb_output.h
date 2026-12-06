@@ -1,4 +1,5 @@
 /* Native output command only. Input mode and PCM ownership remain native. */
+#include "usb_mode_policy.h"
 extern int ioctl(int,unsigned,...),unlink(const char *);
 static LvObj *usb_button,*usb_caption,*usb_glyph;
 static int usb_phase,usb_previous=6,usb_actual=-1,usb_route=-1;
@@ -94,13 +95,13 @@ static void usb_debug_poll(unsigned t){
  if(fd>=0){int ok=write(fd,b,n)==(int)n;close(fd);if(ok&&!rename("/tmp/disc-runtime/debug-usb-priority.ack.new","/tmp/disc-runtime/debug-usb-priority.ack")){snprintf(usb_debug_done,sizeof(usb_debug_done),"%s",b);usb_debug_attempts=0;}}
 }
 static void usb_click(void *e){
- unsigned mode=*(unsigned *)0x8e16d4;if(pure_editing||!control_clicked(e)||(mode!=0&&mode!=3))return;
+ unsigned mode=*(unsigned *)0x8e16d4;if(pure_editing||!control_clicked(e)||!usb_ui_mode_supported(mode,direct_mode()))return;
  unlink("/tmp/disc-runtime/debug-usb-priority");unlink("/tmp/disc-runtime/debug-usb-priority.ack");usb_debug_attempts=0;
- if(mode==0)discover(now());
+ if(mode==0||direct_mode())discover(now());
  if(usb_phase){usb_command(usb_previous);usb_phase=4;usb_at=now();usb_caption_set("USB 正在关闭",0);return;}
  char b[768];
  unsigned config;if(!copy(0x83a758,&config,4)){usb_caption_set("USB 暂不可用",0);return;}
- usb_previous=(config>>16)&255;int close_existing=mode==0&&usb_previous==3;if(close_existing)usb_previous=6;
+ usb_previous=(config>>16)&255;int close_existing=(mode==0||direct_mode())&&usb_previous==3;if(close_existing)usb_previous=6;
  if(usb_previous!=4&&usb_previous!=6){usb_caption_set("USB 输出占用",0);return;}
  int f=open("/tmp/disc-runtime/bt-usb.request.new",1|0x100|0x200,0600);if(f<0)return;
  int n=snprintf(b,sizeof(b),"%d\n",getpid());int r=write(f,b,n);close(f);if(r!=n||rename("/tmp/disc-runtime/bt-usb.request.new","/tmp/disc-runtime/bt-usb.request"))return;
@@ -115,7 +116,7 @@ static void usb_poll(unsigned t){
  usb_player_state=copy(0x83dfc4,&player,4)&&copy(player+0x48,&state,4)?(int)state:0;
  if(!usb_phase)return;
  unsigned mode=*(unsigned *)0x8e16d4;
- if((mode!=0&&mode!=3)||mode!=usb_owner_mode){unlink("/tmp/disc-runtime/bt-usb.request");usb_phase=0;usb_owner_mode=99;usb_caption_set("USB 输出 关",0);return;}
+ if(!usb_ui_mode_supported(mode,direct_mode())||mode!=usb_owner_mode){unlink("/tmp/disc-runtime/bt-usb.request");usb_phase=0;usb_owner_mode=99;usb_caption_set("USB 输出 关",0);return;}
  if(!active&&usb_phase!=4){usb_command(usb_previous);usb_phase=4;usb_at=t;}
  if(usb_phase==1){
   if(usb_port_released(t)){

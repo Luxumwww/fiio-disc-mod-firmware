@@ -48,14 +48,14 @@ static void pc_usb_observe(void){
  }
  pc_usb_present=present;pc_usb_epoch_valid=known;pc_usb_card=card;if(present&&known&&pc_usb_stable<4)pc_usb_stable++;
 }
-static int pc_usb_owned(void){int mode=pc_workmode();return pc_enabled()&&pc_owned_request()&&(mode==1||(mode==2&&PC_BYTE(0x83a759)==6))&&PC_BYTE(0x83a75a)==3;}
+static int pc_usb_owned(void){return pc_enabled()&&pc_owned_request()&&usb_player_owned_mode(pc_workmode(),PC_BYTE(0x83a759))&&PC_BYTE(0x83a75a)==3;}
 static void pc_usb_minimum(void){
  /* Preserve native key slots and saved profiles; only the effective USB gain
   * is held at minimum until a current-generation PCM has been verified. */
  /* On native USB-AUDIO key selection this byte is itself the physical-key
   * volume slot. Keep that user value intact; the direct PCM gain hold below
   * still precedes close/open on this same serialized mode worker. */
- int percent_is_key=(pc_volume_active&&pc_volume_slot==0x83a789)||(pc_workmode()==1&&pc_native_volume_slot()==0x83a789);
+ int percent_is_key=(pc_volume_active&&pc_volume_slot==0x83a789)||((pc_workmode()==1||pc_workmode()==5)&&pc_native_volume_slot()==0x83a789);
  if(!percent_is_key)PC_BYTE(0x83a789)=0;
  /* Native keys and explicit output exit can change the real gain between
   * ticks. Never use a cached boolean as evidence that PCM is still muted. */

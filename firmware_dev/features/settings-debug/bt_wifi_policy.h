@@ -13,7 +13,7 @@ static void disc_bt_wifi_manual(DiscBtWifiPolicy *p){
  p->pending=0;p->restore=0;p->manual=1;p->attempts=0;p->next=0;
 }
 static int disc_bt_wifi_step(DiscBtWifiPolicy *p,unsigned mode,unsigned wifi,unsigned busy,unsigned now){
- if(mode>4||wifi>1)return -1;
+ if(mode>5||wifi>1)return -1;
  if(mode==3&&!p->active){
   unsigned inherited=p->pending==2;
   p->active=1;p->restore=wifi||inherited;p->manual=0;

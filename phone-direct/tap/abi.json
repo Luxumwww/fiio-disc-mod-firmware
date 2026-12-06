@@ -1,0 +1,13 @@
+{
+  "audioserver_sha256": "f63c9ccd8232f719efa3e819ec4c5e35884b2060896aee2bae63dcb5b10d3e84",
+  "audioclient_sha256": "a085d401b6f1d0b9d60d14b1d1faf757d60282a376b197df37b71050f2d7867b",
+  "caller_offset": 2351740,
+  "track_rate": 368,
+  "track_format": 372,
+  "track_channels": 380,
+  "track_uid": 404,
+  "track_usage": 100,
+  "track_proxy": 496,
+  "gain_left": 1400,
+  "gain_right": 1404
+}

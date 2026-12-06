@@ -14,6 +14,7 @@ static void *bt_handle;
 static void (*bt_after)(void),(*bt_prepare)(void),(*bt_poll)(void),(*bt_activate)(int);
 static void (*bt_rendered)(void);
 static int (*bt_fast)(void);
+static void (*bt_direct_cancel)(void);
 static unsigned bt_checked;
 static char bt_loaded_path[400];
 static void bt_bridge_refresh(void){
@@ -56,6 +57,7 @@ static void bt_bridge_refresh(void){
   bt_prepare=(void (*)(void))dlsym(bt_handle,"disc_bt_prepare");
   bt_poll=(void (*)(void))dlsym(bt_handle,"disc_bt_poll");
   bt_activate=(void (*)(int))dlsym(bt_handle,"disc_bt_activate");
+  bt_direct_cancel=(void (*)(void))dlsym(bt_handle,"disc_bt_direct_cancel");
   bt_fast=(int (*)(void))dlsym(bt_handle,"disc_bt_fast");bt_presentation_ready=(int (*)(void))dlsym(bt_handle,"disc_bt_presentation_ready");
   if(!bt_prepare||!bt_poll||!bt_activate){bt_prepare=bt_poll=0;bt_activate=0;return;}
   snprintf(bt_loaded_path,sizeof(bt_loaded_path),"%s",path);

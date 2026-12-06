@@ -20,6 +20,7 @@ static void dlna_enter_native(void){
 }
 static void dlna_click(void *event){
  if(!stationary_clicked(event))return;
+ if(bt_direct_cancel)bt_direct_cancel();
  unlink("/tmp/disc-online-music/active");
  if(FN(0x46f290,int (*)(void))()!=17){
   FN(0x46fdac,void (*)(void (*)(void)))(FN(0x474838,void (*)(void)));return;

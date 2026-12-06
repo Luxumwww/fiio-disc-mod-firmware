@@ -36,7 +36,7 @@ static void usbdac_menu_visibility(unsigned mode){
  int wanted=active&&dac_menu_mode(),network=dlna_visual();
  if(network){show(LV_GLOBAL(0x8dee94),0);dac_native_grid_hidden=1;}else if(dac_native_grid_hidden){if(mode!=1)show(LV_GLOBAL(0x8dee94),1);dac_native_grid_hidden=0;}
  show(dac_clip,wanted);for(unsigned i=0;i<6;i++){show(dac_buttons[i],wanted&&(!network||i)&&(!online_music_session()||(i!=3&&i!=4)));show(dac_captions[i],wanted&&(!network||i)&&(!online_music_session()||(i!=3&&i!=4)));}
- if(mode==1||network){show(LV_GLOBAL(0x8deec0),!wanted);show(LV_GLOBAL(0x8deebc),!wanted);}
+ if(mode==1||network){int native_visible=!wanted&&!direct_mode();show(LV_GLOBAL(0x8deec0),native_visible);show(LV_GLOBAL(0x8deebc),native_visible);}
  if(!wanted&&dac_brightness_shifted){LvObj *bright=LV_GLOBAL(0x8deeb4),*slider=LV_GLOBAL(0x8deeb0);if(bright&&lv_valid(bright)){LvObj *holder=parent(bright);if(holder&&lv_valid(holder)&&dac_holder_height>0)lv_size(holder,360,dac_holder_height);lv_size(bright,340,61);lv_align(bright,2,0,*(unsigned char *)0x8dee8e?0:90);}if(slider&&lv_valid(slider))lv_size(slider,221,23);dac_brightness_shifted=0;}
 }
 static void usbdac_prepare_menu(void){
