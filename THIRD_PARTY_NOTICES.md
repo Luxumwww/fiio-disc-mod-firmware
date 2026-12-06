@@ -17,3 +17,5 @@
 | Cloner、USB 驱动及所含依赖 | 厂商及相关上游原许可；不归本项目重新授权。发布包保持必要文件，不能因本仓库根 GPL 而推断全部厂商工具都是 GPL-3.0 |
 
 转载整个固件包时也应保留第三方说明与原始许可。源码范围和构建前提见 [SOURCE.md](SOURCE.md)。发现归属或许可遗漏时，可在仓库 Issues 提供具体文件与来源以便修正。
+
+Syncthing 开发适配基于 v2.1.7，保留 MPL-2.0 等上游许可，见 experimental/syncthing/UPSTREAM.md 和 upstream-licenses。FM UIPC 接口头保留原版权及许可。实验目录中的源码公开状态不表示已完成产品接入。

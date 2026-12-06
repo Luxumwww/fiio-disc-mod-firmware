@@ -4,11 +4,11 @@
 
 **本项目由 Luxumwww 维护，与飞傲官方无隶属关系。“官改”指在官方固件基础上修改，并非官方发布或认证。**
 
-[下载 DISI-02](https://github.com/Luxumwww/fiio-disc-mod-firmware/releases/latest) · [刷写教程](docs/先看教程.pdf) · [源码与构建说明](SOURCE.md) · [反馈问题](https://github.com/Luxumwww/fiio-disc-mod-firmware/issues)
+[下载 DISI-021](https://github.com/Luxumwww/fiio-disc-mod-firmware/releases/latest) · [刷写教程](docs/先看教程.pdf) · [源码与构建说明](SOURCE.md) · [反馈问题](https://github.com/Luxumwww/fiio-disc-mod-firmware/issues)
 
 ## 下载与刷入
 
-在 Releases 下载 **DISI-02.zip**，完整解压后按包内“先看教程.pdf”操作。GitHub 自动生成的 Source code 压缩包以及 `DISI-02-source.zip` 是源码，不是刷机包。
+在 Releases 下载 **DISI-021.zip**，完整解压后按包内“先看教程.pdf”操作。GitHub 自动生成的 Source code 压缩包以及 `DISI-02-source.zip` 是源码，不是刷机包。
 
 适用范围：**君正 X2000、256 MiB NAND 的 SNOWSKY DISC，官方 V2.57 兼容基线。**
 
@@ -94,6 +94,10 @@ DSP 降采样只让自有 DSP 在所选采样率处理，再恢复原输出率�
 - 原厂程序、第三方代码、库、算法及烧录工具继续遵守其原有许可。上述 GPL 不代表飞傲整套固件都已开源，也不授予飞傲商标或第三方资源的额外权利。详情见 [第三方说明](THIRD_PARTY_NOTICES.md) 和 [源码范围](SOURCE.md)。
 
 
-## DISI-021 Beta 与当前模块源码
+## DISI-021 与当前模块源码
 
 [下载 DISI-021、手机模块和 App](https://github.com/Luxumwww/fiio-disc-mod-firmware/releases/tag/DISI-021)。当前 Host 1.3.264 / UI 1.10.264 的模块版本、功能和源码入口见 [播放器当前模块与源码](docs/播放器当前模块与源码.md)。手机源码在 [phone-direct](phone-direct)，宿主冻结源码在 firmware_dev/module-projects/disc-bt-meter/1.3.264。
+
+## FM 与 Syncthing 开发记录
+
+FM 仍卡在有效数字音频输出，Syncthing 因性能限制撤销。这两项未应用到 DISI-021，开发源码保存在 experimental，详见 [开发状态说明](docs/FM与Syncthing开发状态.md)。
