@@ -1,6 +1,6 @@
 # FiiO DISC Community Firmware (DISI)
 
-Community firmware for the SNOWSKY DISC (Ingenic X2000, 256 MiB NAND), based on stock V2.57. This repository only hosts the flashing packages and companion downloads.
+Community firmware for the SNOWSKY DISC (Ingenic X2000, 256 MiB NAND), based on stock V2.57. This repository only publishes flashing packages and release notes; source code is not published here.
 
 [中文](README.md)
 
