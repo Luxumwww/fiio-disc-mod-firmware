@@ -1,6 +1,6 @@
 # 飞傲 DISC 官改固件（DISI）
 
-基于官方 V2.57 的 SNOWSKY DISC 社区固件，适用于君正 X2000、256 MiB NAND 机型。本仓库只提供刷机包和配套附件下载。
+基于官方 V2.57 的 SNOWSKY DISC 社区固件，适用于君正 X2000、256 MiB NAND 机型。本仓库只发布刷机包和更新说明，源码不在此公开。
 
 [English](README.en.md)
 
